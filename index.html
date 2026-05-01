@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bahrain Gyms Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; height:100vh; display:flex; flex-direction:column; color:#1a1a1a; }
+
+  /* HEADER */
+  header { background:#fff; border-bottom:1px solid #ddd; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; gap:12px; }
+  .header-title { font-size:15px; font-weight:600; white-space:nowrap; }
+  .header-title span { color:#666; font-weight:400; font-size:13px; margin-left:6px; }
+  .map-toggle { display:flex; background:#f0f0f0; border-radius:6px; padding:3px; gap:3px; }
+  .mtb { padding:5px 12px; border:none; background:transparent; border-radius:4px; font-size:12px; font-weight:500; color:#666; cursor:pointer; white-space:nowrap; }
+  .mtb.active { background:white; color:#1a1a1a; box-shadow:0 1px 3px rgba(0,0,0,0.15); }
+
+  /* LAYOUT */
+  .layout { display:flex; flex:1; overflow:hidden; position:relative; }
+
+  /* SIDEBAR */
+  .sidebar { width:250px; background:#fff; border-right:1px solid #ddd; display:flex; flex-direction:column; overflow-y:auto; flex-shrink:0; z-index:10; }
+  .sb { padding:14px 16px; border-bottom:1px solid #eee; }
+  .lbl { font-size:10px; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:#999; margin-bottom:10px; }
+  .gov-card { display:flex; align-items:center; gap:9px; padding:8px 9px; border-radius:6px; cursor:pointer; margin-bottom:4px; border:1.5px solid transparent; transition:background 0.1s; }
+  .gov-card:hover { background:#f7f7f7; }
+  .gov-card.active { background:#f0f4ff; border-color:#93c5fd; }
+  .gov-dot { width:11px; height:11px; border-radius:50%; flex-shrink:0; border:1.5px solid rgba(0,0,0,0.12); }
+  .gov-name { font-size:13px; font-weight:500; flex:1; }
+  .gov-bar-wrap { height:3px; background:#eee; border-radius:2px; margin-top:4px; }
+  .gov-bar { height:100%; border-radius:2px; }
+  .gov-count { font-size:12px; font-weight:600; color:#444; background:#f0f0f0; padding:2px 7px; border-radius:10px; }
+  .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .stat-box { background:#f8f8f8; border:1px solid #eee; border-radius:6px; padding:9px; text-align:center; }
+  .stat-val { font-size:19px; font-weight:700; color:#1a1a1a; }
+  .stat-lbl { font-size:10px; color:#888; margin-top:2px; text-transform:uppercase; letter-spacing:0.04em; }
+
+  /* GYM LIST */
+  .gym-list { max-height:260px; overflow-y:auto; margin-top:8px; }
+  .gym-list-item { padding:6px 8px; font-size:12px; color:#555; border-radius:5px; cursor:pointer; display:flex; align-items:center; gap:7px; transition:background 0.1s; }
+  .gym-list-item:hover { background:#f0f4ff; color:#1a1a1a; }
+  .gym-list-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .gym-list::-webkit-scrollbar { width:3px; }
+  .gym-list::-webkit-scrollbar-thumb { background:#ddd; border-radius:2px; }
+  .sidebar::-webkit-scrollbar { width:4px; }
+  .sidebar::-webkit-scrollbar-thumb { background:#ddd; border-radius:2px; }
+
+  /* MAP CONTAINER */
+  #map { flex:1; position:relative; }
+
+  /* SEARCH BAR - top center of map */
+  .map-search-wrap {
+    position:absolute; top:12px; left:50%; transform:translateX(-50%);
+    z-index:1000; width:300px;
+  }
+  .map-search-box {
+    width:100%; padding:9px 14px;
+    background:white; border:1px solid #ddd; border-radius:24px;
+    font-size:13px; color:#1a1a1a; outline:none;
+    box-shadow:0 2px 8px rgba(0,0,0,0.15);
+    transition:box-shadow 0.2s;
+  }
+  .map-search-box:focus { box-shadow:0 3px 12px rgba(0,0,0,0.2); border-color:#aaa; }
+  .map-search-results {
+    background:white; border:1px solid #ddd; border-radius:10px;
+    margin-top:6px; max-height:220px; overflow-y:auto;
+    box-shadow:0 4px 16px rgba(0,0,0,0.15); display:none;
+  }
+  .map-search-results.visible { display:block; }
+  .map-search-item { padding:8px 14px; font-size:12px; color:#333; cursor:pointer; display:flex; align-items:center; gap:8px; border-bottom:1px solid #f0f0f0; }
+  .map-search-item:last-child { border-bottom:none; }
+  .map-search-item:hover { background:#f5f5f5; }
+  .map-search-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+
+  /* LAYER PILLS - top right of map */
+  .layer-pills {
+    position:absolute; top:12px; right:12px; z-index:1000;
+    display:flex; flex-direction:column; gap:7px; align-items:flex-end;
+  }
+  .pill {
+    padding:7px 16px; border-radius:999px; font-size:12px; font-weight:600;
+    cursor:pointer; user-select:none; white-space:nowrap;
+    background:rgba(255,255,255,0.85); border:1.5px solid #ddd;
+    color:#666; box-shadow:0 2px 6px rgba(0,0,0,0.12);
+    backdrop-filter:blur(4px);
+    transition:all 0.2s;
+  }
+  .pill.on {
+    background:#1a1a1a; color:white; border-color:#1a1a1a;
+    box-shadow:0 2px 8px rgba(0,0,0,0.25);
+  }
+  .pill:hover { box-shadow:0 3px 10px rgba(0,0,0,0.2); }
+
+  /* POPUP */
+  .popup-gov { font-size:10px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; margin-bottom:3px; }
+  .popup-name { font-size:14px; font-weight:600; color:#1a1a1a; margin-bottom:4px; }
+  .popup-coords { font-size:11px; color:#888; font-family:monospace; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">Bahrain Gym Map <span>260 locations</span></div>
+  <div class="map-toggle">
+    <button class="mtb active" id="btn-street" onclick="setMapType('street')">Street</button>
+    <button class="mtb" id="btn-satellite" onclick="setMapType('satellite')">Satellite</button>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sb">
+      <div class="lbl">Governorates — click to filter</div>
+      <div id="gov-cards"></div>
+    </div>
+    <div class="sb" id="gym-list-section" style="display:none">
+      <div class="lbl" id="gym-list-label">Gyms</div>
+      <div class="gym-list" id="gov-gym-list"></div>
+    </div>
+    <div class="sb">
+      <div class="lbl">Stats</div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val">260</div><div class="stat-lbl">Total</div></div>
+        <div class="stat-box"><div class="stat-val" id="stat-avg">—</div><div class="stat-lbl">Avg/Gov</div></div>
+        <div class="stat-box"><div class="stat-val" id="stat-top" style="font-size:13px">—</div><div class="stat-lbl">Most Gyms</div></div>
+        <div class="stat-box"><div class="stat-val" id="stat-least" style="font-size:13px">—</div><div class="stat-lbl">Fewest</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP AREA -->
+  <div style="flex:1;position:relative;">
+
+    <!-- Search bar top center -->
+    <div class="map-search-wrap">
+      <input class="map-search-box" type="text" id="map-search" placeholder="🔍  Search gym name..." oninput="onSearch(this.value)" autocomplete="off">
+      <div class="map-search-results" id="search-results"></div>
+    </div>
+
+    <!-- Layer filter pills top right -->
+    <div class="layer-pills">
+      <div class="pill on" id="tog-pins" onclick="toggleLayer('pins')">📍 Pins</div>
+      <div class="pill on" id="tog-heat" onclick="toggleLayer('heat')">🔥 Heatmap</div>
+      <div class="pill" id="tog-radius" onclick="toggleLayer('radius')">⭕ 500m Radius</div>
+    </div>
+
+    <div id="map" style="width:100%;height:100%;"></div>
+  </div>
+
+</div>
+
+<script>
+const GYM_DATA = [{"name": "90 Minutes Gym", "lat": 26.27867737, "lng": 50.59612613, "gov": "muharraq"}, {"name": "M77Fitness", "lat": 26.27188127, "lng": 50.60487028, "gov": "muharraq"}, {"name": "Muharraq Model Youth Center", "lat": 26.2714075, "lng": 50.60392494, "gov": "muharraq"}, {"name": "Power Station Gym", "lat": 26.26718001, "lng": 50.60741449, "gov": "muharraq"}, {"name": "Gym Majestic Arjaan by Rotana", "lat": 26.26649847, "lng": 50.60233788, "gov": "muharraq"}, {"name": "88 Fitness Club Ladies", "lat": 26.26492458, "lng": 50.60163745, "gov": "muharraq"}, {"name": "Fitness Vertex", "lat": 26.26738332, "lng": 50.61385516, "gov": "muharraq"}, {"name": "The Gym Health Club", "lat": 26.26435486, "lng": 50.62527129, "gov": "muharraq"}, {"name": "Mister Fit", "lat": 26.2620041, "lng": 50.6149077, "gov": "muharraq"}, {"name": "B3 Fitness", "lat": 26.26097422, "lng": 50.61843801, "gov": "muharraq"}, {"name": "Lifeline Fitness Hall Muharraq", "lat": 26.25372872, "lng": 50.61838462, "gov": "muharraq"}, {"name": "Lifeline Fitness Hall Gudaibiya", "lat": 26.22874218, "lng": 50.58200038, "gov": "capital"}, {"name": "Lifeline Fitness Hall Manama", "lat": 26.2306161, "lng": 50.57038815, "gov": "capital"}, {"name": "Lifeline Fitness Hall Hamad Town", "lat": 26.14127923, "lng": 50.49667317, "gov": "northern"}, {"name": "Lifeline Fitness Hall East Riffa", "lat": 26.11935518, "lng": 50.56861677, "gov": "southern"}, {"name": "Lifeline Fitness Hall Riffa", "lat": 26.13182708, "lng": 50.55892946, "gov": "southern"}, {"name": "Lifeline Fitness Hall Askar", "lat": 26.08578515, "lng": 50.6189768, "gov": "southern"}, {"name": "Solo Fitness", "lat": 26.25156806, "lng": 50.61439238, "gov": "muharraq"}, {"name": "B Fit Gym & Spa", "lat": 26.24653043, "lng": 50.61066052, "gov": "muharraq"}, {"name": "CrossFit Muharraq Saada", "lat": 26.24871985, "lng": 50.60578855, "gov": "muharraq"}, {"name": "CrossFit Muharraq Dilmunia", "lat": 26.26983894, "lng": 50.67142773, "gov": "muharraq"}, {"name": "AlNakheel Premium Fitness Saada", "lat": 26.24840712, "lng": 50.60616943, "gov": "muharraq"}, {"name": "AlNakheel Premium Fitness Sama Bay", "lat": 26.26667588, "lng": 50.66231516, "gov": "muharraq"}, {"name": "AlNakheel Premium Fitness Bahrain Bay", "lat": 26.24692764, "lng": 50.57777574, "gov": "capital"}, {"name": "AlNakheel Premium Fitness Jannusan", "lat": 26.22190797, "lng": 50.5025498, "gov": "northern"}, {"name": "AlNakheel Premium Fitness Barbar", "lat": 26.22282386, "lng": 50.48702935, "gov": "northern"}, {"name": "AlNakheel Premium Fitness Liwan", "lat": 26.16346929, "lng": 50.46994223, "gov": "northern"}, {"name": "AlNakheel Premium Fitness Riffa", "lat": 26.15599097, "lng": 50.56350973, "gov": "southern"}, {"name": "Fine Fit Sports And Fitness Engage Sports Arad Bahrain", "lat": 26.25563745, "lng": 50.63342656, "gov": "muharraq"}, {"name": "N/A", "lat": 26.25664908, "lng": 50.64155998, "gov": "muharraq"}, {"name": "Aswad Alrafideen", "lat": 26.25716068, "lng": 50.64281322, "gov": "muharraq"}, {"name": "Fintess Factory", "lat": 26.25801309, "lng": 50.64704519, "gov": "muharraq"}, {"name": "Nitro Fitness", "lat": 26.24266379, "lng": 50.65300874, "gov": "muharraq"}, {"name": "Kick Start Gym", "lat": 26.23975159, "lng": 50.65096051, "gov": "muharraq"}, {"name": "Underground (UG) Gym Hidd", "lat": 26.23964782, "lng": 50.65087055, "gov": "muharraq"}, {"name": "Underground (UG) Gym Janabiyah", "lat": 26.18602894, "lng": 50.4752235, "gov": "northern"}, {"name": "Underground (UG) Gym Riffa", "lat": 26.11811468, "lng": 50.54959247, "gov": "southern"}, {"name": "Falcon Center", "lat": 26.23508282, "lng": 50.65278374, "gov": "muharraq"}, {"name": "B6 Fitness", "lat": 26.22673756, "lng": 50.65152638, "gov": "muharraq"}, {"name": "Unlimited Plus CrossFit Hidd", "lat": 26.21213124, "lng": 50.66905137, "gov": "muharraq"}, {"name": "Unlimited Plus CrossFit Marassi", "lat": 26.30521667, "lng": 50.64703703, "gov": "muharraq"}, {"name": "Hammer Gym", "lat": 26.22611285, "lng": 50.65440779, "gov": "muharraq"}, {"name": "M-Gym", "lat": 26.22615047, "lng": 50.64870043, "gov": "muharraq"}, {"name": "Fitness Track Hidd", "lat": 26.22601573, "lng": 50.63169862, "gov": "muharraq"}, {"name": "Fitness Track Galali", "lat": 26.28214787, "lng": 50.64695366, "gov": "muharraq"}, {"name": "Fitness Track Riffa", "lat": 26.13772665, "lng": 50.5191346, "gov": "southern"}, {"name": "Body 6 Fit", "lat": 26.25574357, "lng": 50.66519986, "gov": "muharraq"}, {"name": "Avangard Gym", "lat": 26.25453414, "lng": 50.66522442, "gov": "muharraq"}, {"name": "Pride of Muharraq Boxing", "lat": 26.26177252, "lng": 50.66632295, "gov": "muharraq"}, {"name": "Fitway Fitness", "lat": 26.26152236, "lng": 50.67209506, "gov": "muharraq"}, {"name": "JFC", "lat": 26.25474521, "lng": 50.66978965, "gov": "muharraq"}, {"name": "Fortis Gym", "lat": 26.26390624, "lng": 50.6550183, "gov": "muharraq"}, {"name": "Pilates Time Studio", "lat": 26.26972024, "lng": 50.66752285, "gov": "muharraq"}, {"name": "Mujnation Dojo Gym", "lat": 26.26951252, "lng": 50.66831706, "gov": "muharraq"}, {"name": "JN7 Sports Center", "lat": 26.27013036, "lng": 50.65171576, "gov": "muharraq"}, {"name": "FM Gym", "lat": 26.2735843, "lng": 50.65261931, "gov": "muharraq"}, {"name": "Energy Avenue", "lat": 26.2742191, "lng": 50.6445328, "gov": "muharraq"}, {"name": "Fitness Fusion", "lat": 26.27891896, "lng": 50.65366768, "gov": "muharraq"}, {"name": "Agility Fitness Center", "lat": 26.27901072, "lng": 50.65331674, "gov": "muharraq"}, {"name": "Athletica 247 Amwaj", "lat": 26.28705686, "lng": 50.66358975, "gov": "muharraq"}, {"name": "Athletica 247 Janabiyah", "lat": 26.17865792, "lng": 50.48051594, "gov": "northern"}, {"name": "Maya Gym", "lat": 26.28372269, "lng": 50.66725884, "gov": "muharraq"}, {"name": "House of Athletes", "lat": 26.29353043, "lng": 50.65861137, "gov": "muharraq"}, {"name": "Elevation Health Club", "lat": 26.24585428, "lng": 50.60163338, "gov": "capital"}, {"name": "Latif Fitness Center", "lat": 26.24987214, "lng": 50.57811906, "gov": "capital"}, {"name": "Fitness Center Wyndham Grand Manama", "lat": 26.24679292, "lng": 50.57721784, "gov": "capital"}, {"name": "Olympia Health & Fitness Center Avenues", "lat": 26.24652349, "lng": 50.58560779, "gov": "capital"}, {"name": "Olympia Health & Fitness Center Seef Mall", "lat": 26.23335583, "lng": 50.5354406, "gov": "capital"}, {"name": "Olympia Health & Fitness Center Zayed Town", "lat": 26.16769178, "lng": 50.54196954, "gov": "northern"}, {"name": "UFC Gym Harbour Row", "lat": 26.23834873, "lng": 50.5708462, "gov": "capital"}, {"name": "UFC Gym Juffair", "lat": 26.21947332, "lng": 50.60426886, "gov": "capital"}, {"name": "Fit20 Bahrain", "lat": 26.237473, "lng": 50.57326019, "gov": "capital"}, {"name": "Reef Fitness Club", "lat": 26.23664538, "lng": 50.56650102, "gov": "capital"}, {"name": "Gym at Ramada", "lat": 26.23692002, "lng": 50.55631754, "gov": "capital"}, {"name": "Orangetheory Fitness", "lat": 26.23562808, "lng": 50.55434573, "gov": "capital"}, {"name": "Fitness First Bahrain City Centre", "lat": 26.23341346, "lng": 50.55529128, "gov": "capital"}, {"name": "Fitness First Bahrain Oasis Mall", "lat": 26.21594261, "lng": 50.59764705, "gov": "capital"}, {"name": "Fitness First Bahrain East Riffa", "lat": 26.1364071, "lng": 50.56973577, "gov": "southern"}, {"name": "Elite Grande Gym", "lat": 26.23581656, "lng": 50.54982809, "gov": "capital"}, {"name": "Pure Fit", "lat": 26.23427836, "lng": 50.54694604, "gov": "capital"}, {"name": "Form\u00e9 Pilates Studio", "lat": 26.23412427, "lng": 50.54694214, "gov": "capital"}, {"name": "ActivSpace Bahrain", "lat": 26.23582681, "lng": 50.54177653, "gov": "capital"}, {"name": "Reborn Spa - Ramee Grand Hotel", "lat": 26.23543852, "lng": 50.5364638, "gov": "capital"}, {"name": "Stronger Fitness Coaching", "lat": 26.23535029, "lng": 50.53347578, "gov": "capital"}, {"name": "Gear5 Fitness", "lat": 26.23657241, "lng": 50.53391859, "gov": "capital"}, {"name": "BodyForce", "lat": 26.23756683, "lng": 50.53230661, "gov": "capital"}, {"name": "Berserkr Strength W.L.L.", "lat": 26.23827415, "lng": 50.52941143, "gov": "capital"}, {"name": "Hapkido MMK Bahrain", "lat": 26.23837279, "lng": 50.5311361, "gov": "capital"}, {"name": "Life Fitness | Delta Fitness", "lat": 26.23965269, "lng": 50.53098589, "gov": "capital"}, {"name": "F45 Training Seef", "lat": 26.23864681, "lng": 50.53504521, "gov": "capital"}, {"name": "20activ", "lat": 26.23908623, "lng": 50.53521199, "gov": "capital"}, {"name": "Fitness Global Academy", "lat": 26.24038002, "lng": 50.53633495, "gov": "capital"}, {"name": "AABOXING", "lat": 26.22561689, "lng": 50.558238, "gov": "capital"}, {"name": "Wonder Fitness Center", "lat": 26.22601814, "lng": 50.55445086, "gov": "capital"}, {"name": "The Forge Sanabis", "lat": 26.22962909, "lng": 50.55214656, "gov": "capital"}, {"name": "The Forge Hamala", "lat": 26.14029697, "lng": 50.4867478, "gov": "northern"}, {"name": "Rev Sports Performance Centre", "lat": 26.22930227, "lng": 50.54644847, "gov": "capital"}, {"name": "The Arena Boxing and Conditioning", "lat": 26.22724765, "lng": 50.54194791, "gov": "capital"}, {"name": "Octagon Fight Club", "lat": 26.23443676, "lng": 50.53208676, "gov": "capital"}, {"name": "Perform Better Fitness Center", "lat": 26.23637845, "lng": 50.58997657, "gov": "capital"}, {"name": "Almurbati Gym", "lat": 26.23594294, "lng": 50.59452843, "gov": "capital"}, {"name": "West Life GYM", "lat": 26.23011781, "lng": 50.59531742, "gov": "capital"}, {"name": "Max Burn Gym", "lat": 26.2318055, "lng": 50.59040141, "gov": "capital"}, {"name": "Body Glitter Gym", "lat": 26.2288112, "lng": 50.59240423, "gov": "capital"}, {"name": "B-Health Line Manama", "lat": 26.23093444, "lng": 50.58827721, "gov": "capital"}, {"name": "B-Health Line Riffa", "lat": 26.12891813, "lng": 50.56244852, "gov": "southern"}, {"name": "Knockout Dynamic Gym & Nutrition", "lat": 26.22755902, "lng": 50.59647056, "gov": "capital"}, {"name": "Six Pax Gym", "lat": 26.228811199952826, "lng": 50.58560679, "gov": "capital"}, {"name": "B2 Fitness Manama", "lat": 26.22954276, "lng": 50.58155414, "gov": "capital"}, {"name": "Fitness Hub Gym Gudaibiya", "lat": 26.22571769, "lng": 50.58752881, "gov": "capital"}, {"name": "Fitness Hub Gym Karzakkan", "lat": 26.11847439, "lng": 50.47840327, "gov": "northern"}, {"name": "Fitness Hub Gym Salmaniya", "lat": 26.21884649, "lng": 50.57455804, "gov": "capital"}, {"name": "Fitness Hub Gym Sitra", "lat": 26.16163672, "lng": 50.60546646, "gov": "capital"}, {"name": "Dream World GYM", "lat": 26.22482812, "lng": 50.58782631, "gov": "capital"}, {"name": "Body Zone Fitness W.L.L", "lat": 26.22960042, "lng": 50.58545846, "gov": "capital"}, {"name": "Concord Gym Manama", "lat": 26.22649535, "lng": 50.58281926, "gov": "capital"}, {"name": "Fitness Extreme International Manama", "lat": 26.23550249, "lng": 50.58803536, "gov": "capital"}, {"name": "Fitness Extreme International Saqqiyah", "lat": 26.21301264, "lng": 50.57793121, "gov": "capital"}, {"name": "Super Fitness Club", "lat": 26.22257376, "lng": 50.57222444, "gov": "capital"}, {"name": "Crunch Fitness", "lat": 26.21882821, "lng": 50.58834335, "gov": "capital"}, {"name": "Bodylines Fitness and Wellness Club", "lat": 26.23524404, "lng": 50.5773087, "gov": "capital"}, {"name": "Golden Gym Bahrain", "lat": 26.21175184, "lng": 50.57861825, "gov": "capital"}, {"name": "Train Fitness", "lat": 26.21125099, "lng": 50.57276797, "gov": "capital"}, {"name": "Iron Park Gym W.L.L", "lat": 26.2099419, "lng": 50.57590079, "gov": "capital"}, {"name": "Hard Core Gym", "lat": 26.20535997, "lng": 50.5812652, "gov": "capital"}, {"name": "Madan Crossfit Gym", "lat": 26.20001457, "lng": 50.59144557, "gov": "capital"}, {"name": "Assiri Fitness", "lat": 26.2045582, "lng": 50.59213221, "gov": "capital"}, {"name": "FORCA FITNESS W.L.L", "lat": 26.20579035, "lng": 50.59680998, "gov": "capital"}, {"name": "Platinum Fitness Center", "lat": 26.20713799, "lng": 50.59693873, "gov": "capital"}, {"name": "Rambo Fitness", "lat": 26.21560635, "lng": 50.60145771, "gov": "capital"}, {"name": "Power Fitness (Gym) Zone Juffair", "lat": 26.21245758, "lng": 50.60760263, "gov": "capital"}, {"name": "Reps Fitness Studio", "lat": 26.21714705, "lng": 50.60892932, "gov": "capital"}, {"name": "MADAN FITNESS CO.WLL", "lat": 26.19922987, "lng": 50.59367754, "gov": "capital"}, {"name": "Flex Academy", "lat": 26.21873276, "lng": 50.54492596, "gov": "capital"}, {"name": "Fiton Fitness Gym", "lat": 26.21488449, "lng": 50.56247764, "gov": "capital"}, {"name": "Halaya Grofit Gym", "lat": 26.21205999, "lng": 50.56570463, "gov": "capital"}, {"name": "Smart Body Fitness Center", "lat": 26.20058477, "lng": 50.5603132, "gov": "capital"}, {"name": "Femme Line Fitness", "lat": 26.20209498, "lng": 50.56240722, "gov": "capital"}, {"name": "Club One Fitness", "lat": 26.19716427, "lng": 50.5454405, "gov": "capital"}, {"name": "Dragon Gym & Fitness", "lat": 26.19726651, "lng": 50.54524767, "gov": "capital"}, {"name": "FIT Gym & Spa", "lat": 26.20064308, "lng": 50.5342045, "gov": "capital"}, {"name": "TESAM ladies ( Salon,Spa and Gym )", "lat": 26.21728619, "lng": 50.52201251, "gov": "northern"}, {"name": "MR7 Crossfit", "lat": 26.19480929, "lng": 50.51206291, "gov": "northern"}, {"name": "Almawali fitness", "lat": 26.21991716, "lng": 50.51760402, "gov": "northern"}, {"name": "Tapout Gym", "lat": 26.22138342, "lng": 50.50269464, "gov": "northern"}, {"name": "Mountain Gym", "lat": 26.22422683, "lng": 50.49708213, "gov": "northern"}, {"name": "Paradise Gym", "lat": 26.22623407, "lng": 50.4939386, "gov": "northern"}, {"name": "CrossFit Delmon", "lat": 26.22843233, "lng": 50.46738429, "gov": "northern"}, {"name": "Reza's Martial Art Center (RMAC), Alliance Bahrain", "lat": 26.22814065, "lng": 50.46890167, "gov": "northern"}, {"name": "Beast Gym Budaiya", "lat": 26.21490815, "lng": 50.4600101, "gov": "northern"}, {"name": "Bahrain Combat", "lat": 26.21511154, "lng": 50.46019196, "gov": "northern"}, {"name": "Reez Fitness Center", "lat": 26.21513079, "lng": 50.46017184, "gov": "northern"}, {"name": "Oasis Fitness Centre", "lat": 26.21031677, "lng": 50.46106308, "gov": "northern"}, {"name": "Sense Gym and Spa LIMITED", "lat": 26.20986718, "lng": 50.48265421, "gov": "northern"}, {"name": "The Healthy Conscience HQ", "lat": 26.20437304, "lng": 50.48767316, "gov": "northern"}, {"name": "Xenon Cycling", "lat": 26.20409834, "lng": 50.49956784, "gov": "northern"}, {"name": "JD Boxing Club Saar", "lat": 26.2102912, "lng": 50.5012453, "gov": "northern"}, {"name": "JD Boxing Club Riffa", "lat": 26.10579717, "lng": 50.59939641, "gov": "southern"}, {"name": "PUSH GYM", "lat": 26.21958711, "lng": 50.50060852, "gov": "northern"}, {"name": "Dynamic Fitness Center", "lat": 26.21908186, "lng": 50.50216561, "gov": "northern"}, {"name": "Bodyline Ladies Club", "lat": 26.19610578, "lng": 50.49070566, "gov": "northern"}, {"name": "Spartan Fitness Saar", "lat": 26.19571181, "lng": 50.48938349, "gov": "northern"}, {"name": "Spartan Fitness District", "lat": 26.17207476, "lng": 50.48216665, "gov": "northern"}, {"name": "Circuit Fitness 973", "lat": 26.19785865, "lng": 50.47679328, "gov": "northern"}, {"name": "Shape Bahrain", "lat": 26.20540438, "lng": 50.45779458, "gov": "northern"}, {"name": "Purpose Fitness Studio", "lat": 26.190634, "lng": 50.46630409, "gov": "northern"}, {"name": "Animus Sports Complex", "lat": 26.17889126, "lng": 50.47498137, "gov": "northern"}, {"name": "GymNation", "lat": 26.1767354, "lng": 50.48314914, "gov": "northern"}, {"name": "Ryde Center", "lat": 26.17158895, "lng": 50.48166143, "gov": "northern"}, {"name": "Barry\u2019s Bahrain", "lat": 26.16343684, "lng": 50.47123261, "gov": "northern"}, {"name": "Round 1 Boxing", "lat": 26.16362001, "lng": 50.47069198, "gov": "northern"}, {"name": "Erah Pilates Wellness", "lat": 26.16107927, "lng": 50.47043854, "gov": "northern"}, {"name": "Ultimate.p.gym", "lat": 26.14841513, "lng": 50.48688917, "gov": "northern"}, {"name": "Superstar Gym", "lat": 26.14770246, "lng": 50.48840484, "gov": "northern"}, {"name": "Asia Champions Gym", "lat": 26.14624471, "lng": 50.48923485, "gov": "northern"}, {"name": "Prime House Gym", "lat": 26.14614753, "lng": 50.48957768, "gov": "northern"}, {"name": "Flex Gym Center Hamad Town", "lat": 26.13930659, "lng": 50.48577475, "gov": "northern"}, {"name": "Flex Gym Center Tubli", "lat": 26.18412324, "lng": 50.54706914, "gov": "capital"}, {"name": "TOROX FIT 88", "lat": 26.13096292, "lng": 50.46970753, "gov": "northern"}, {"name": "Ultimate Gym 2", "lat": 26.14005546, "lng": 50.49368397, "gov": "northern"}, {"name": "Alrawi Gym & Fitness 1 Hamad Town", "lat": 26.13212542, "lng": 50.48894528, "gov": "northern"}, {"name": "Alrawi Gym & Fitness 1 Malkiya", "lat": 26.10080296, "lng": 50.49576267, "gov": "northern"}, {"name": "AbuMahdi Gym", "lat": 26.10845631, "lng": 50.48302767, "gov": "northern"}, {"name": "Malikya Club Gym", "lat": 26.09976278, "lng": 50.4855556, "gov": "northern"}, {"name": "Soulara Health and Fitness Studio", "lat": 26.10025915, "lng": 50.4897247, "gov": "northern"}, {"name": "Dar Mariam Studio Gym for Ladies", "lat": 26.11996495, "lng": 50.50490843, "gov": "northern"}, {"name": "Bahrain Fighters Gym", "lat": 26.11996495, "lng": 50.50459336, "gov": "northern"}, {"name": "Boom Olympics Fitness Center", "lat": 26.11486934, "lng": 50.50894399, "gov": "northern"}, {"name": "FIT & LIFT CENTER", "lat": 26.11456961, "lng": 50.5090502, "gov": "northern"}, {"name": "Future Muscle Gym", "lat": 26.10016093, "lng": 50.50347662, "gov": "northern"}, {"name": "Classic Gym Premium", "lat": 26.08542863, "lng": 50.49215285, "gov": "northern"}, {"name": "Tiger Gym", "lat": 26.06707245, "lng": 50.5045398, "gov": "northern"}, {"name": "Mercy Gym", "lat": 26.06333611, "lng": 50.50604534, "gov": "northern"}, {"name": "FitFat Fitness", "lat": 26.06291248, "lng": 50.50698378, "gov": "northern"}, {"name": "E7 Grappling Club", "lat": 26.12768734, "lng": 50.54267327, "gov": "southern"}, {"name": "Zion Fitness", "lat": 26.12374784, "lng": 50.56582727, "gov": "southern"}, {"name": "Stone Age Fitness", "lat": 26.11476969, "lng": 50.57616987, "gov": "southern"}, {"name": "Iron Man Gym", "lat": 26.11332273, "lng": 50.57584414, "gov": "southern"}, {"name": "Lightning Fitness", "lat": 26.11334998, "lng": 50.57590104, "gov": "southern"}, {"name": "Pro Boxing", "lat": 26.11305672, "lng": 50.57584207, "gov": "southern"}, {"name": "Moi Bella Beauty Lounge", "lat": 26.13725161, "lng": 50.52827229, "gov": "southern"}, {"name": "Red Roses", "lat": 26.15415523, "lng": 50.51015548, "gov": "northern"}, {"name": "THE BURNBOX", "lat": 26.15582936, "lng": 50.53086779, "gov": "northern"}, {"name": "W & CO GYM", "lat": 26.1593778, "lng": 50.52293823, "gov": "northern"}, {"name": "360 Gym", "lat": 26.15944889, "lng": 50.52008271, "gov": "northern"}, {"name": "Avengers Gym", "lat": 26.15956444, "lng": 50.5190742, "gov": "northern"}, {"name": "Ghassans Gym", "lat": 26.16293485, "lng": 50.52293658, "gov": "northern"}, {"name": "Aspire Active Fitness", "lat": 26.1660548, "lng": 50.54209828, "gov": "northern"}, {"name": "Black Belt Martial Arts", "lat": 26.17019535, "lng": 50.54126143, "gov": "northern"}, {"name": "Mujnation Dojo", "lat": 26.17356004, "lng": 50.53720818, "gov": "northern"}, {"name": "SQ Powerhouse", "lat": 26.19009202, "lng": 50.53002102, "gov": "northern"}, {"name": "Young Strong Gym Center", "lat": 26.17659364, "lng": 50.52556498, "gov": "northern"}, {"name": "KILLA BOXING CLUB (KBC)", "lat": 26.18982516, "lng": 50.53002102, "gov": "northern"}, {"name": "Energy Fitness Gym", "lat": 26.18491079, "lng": 50.5361554, "gov": "northern"}, {"name": "Prime Gym", "lat": 26.17985808, "lng": 50.53457564, "gov": "northern"}, {"name": "Jackal Fitness", "lat": 26.19499138, "lng": 50.5441595, "gov": "capital"}, {"name": "Pinnacle Fitness", "lat": 26.19126651, "lng": 50.54168567, "gov": "capital"}, {"name": "Elements Jiu Jitsu Academy Tubli", "lat": 26.19109322, "lng": 50.5416213, "gov": "capital"}, {"name": "Elements Jiu Jitsu Academy Busaiteen", "lat": 26.26426833, "lng": 50.59888061, "gov": "muharraq"}, {"name": "B7 Fitness", "lat": 26.19124725, "lng": 50.54844484, "gov": "capital"}, {"name": "Hamad Muaythai Academy", "lat": 26.19148312, "lng": 50.53891182, "gov": "capital"}, {"name": "Top Gym", "lat": 26.19238808, "lng": 50.53595066, "gov": "capital"}, {"name": "Unstoppable strength and conditioning", "lat": 26.19267689, "lng": 50.55444717, "gov": "capital"}, {"name": "Finesse Fitness", "lat": 26.18995294, "lng": 50.55654726, "gov": "capital"}, {"name": "Paradise Gym", "lat": 26.18906722, "lng": 50.55719099, "gov": "capital"}, {"name": "Farrukh Fitness center", "lat": 26.18200509, "lng": 50.54696185, "gov": "capital"}, {"name": "O2 fitness gym", "lat": 26.1749487, "lng": 50.56028251, "gov": "capital"}, {"name": "Future Gym (Ladies)", "lat": 26.17328596, "lng": 50.54624614, "gov": "southern"}, {"name": "Future Fitness Center - Men gym", "lat": 26.17050803, "lng": 50.54906829, "gov": "southern"}, {"name": "FA Fitness", "lat": 26.16903734, "lng": 50.55729199, "gov": "southern"}, {"name": "Fitness World Gym", "lat": 26.16769659, "lng": 50.56429624, "gov": "capital"}, {"name": "Beyond Calisthenics", "lat": 26.16265078, "lng": 50.56172132, "gov": "southern"}, {"name": "Heroes Sports Academy", "lat": 26.16280071, "lng": 50.56191607, "gov": "southern"}, {"name": "Olympic Gym Jurdab", "lat": 26.16829819, "lng": 50.56788471, "gov": "capital"}, {"name": "Olympic Gym Sitra", "lat": 26.17407023, "lng": 50.60378055, "gov": "capital"}, {"name": "King Gym Bahrain", "lat": 26.16312737, "lng": 50.56782897, "gov": "capital"}, {"name": "Boot Camp Gym", "lat": 26.16251501, "lng": 50.57266718, "gov": "capital"}, {"name": "Skulpt", "lat": 26.16186507, "lng": 50.54623127, "gov": "southern"}, {"name": "Tone Wellness Studio", "lat": 26.15330923, "lng": 50.54885541, "gov": "southern"}, {"name": "Move Fitness", "lat": 26.14955462, "lng": 50.57297677, "gov": "southern"}, {"name": "Rhythm", "lat": 26.14657683, "lng": 50.56662288, "gov": "southern"}, {"name": "AlDoy Athlete Hub", "lat": 26.13761934, "lng": 50.55882805, "gov": "southern"}, {"name": "Runes and Reps", "lat": 26.13687376, "lng": 50.55916273, "gov": "southern"}, {"name": "Muscle City Ladies Gym", "lat": 26.1310455, "lng": 50.55820792, "gov": "southern"}, {"name": "Rock Gym", "lat": 26.12670673, "lng": 50.58801308, "gov": "southern"}, {"name": "Strongbody Gym", "lat": 26.12599836, "lng": 50.57906108, "gov": "southern"}, {"name": "FIT 90 FITNESS CENTRE", "lat": 26.13074347, "lng": 50.5728705, "gov": "southern"}, {"name": "Crush Fitness", "lat": 26.13062789, "lng": 50.54681897, "gov": "southern"}, {"name": "Swat Gym", "lat": 26.13128288, "lng": 50.58501363, "gov": "southern"}, {"name": "Dynamo Fitness", "lat": 26.13802523, "lng": 50.58339357, "gov": "southern"}, {"name": "Alkaabi fighter", "lat": 26.1276563, "lng": 50.5898577, "gov": "southern"}, {"name": "AL MANNAI GYM", "lat": 26.12752144, "lng": 50.59043705, "gov": "southern"}, {"name": "Friends Gym", "lat": 26.14068354, "lng": 50.60112834, "gov": "capital"}, {"name": "Crossfit Riffa", "lat": 26.10589136, "lng": 50.59916845, "gov": "southern"}, {"name": "Grip Fitness Center", "lat": 26.10500233, "lng": 50.59974502, "gov": "southern"}, {"name": "Grip Ladies WLL", "lat": 26.10586663, "lng": 50.59933182, "gov": "southern"}, {"name": "G BOXING", "lat": 26.10576495, "lng": 50.59941715, "gov": "southern"}, {"name": "Ladies zone GYM", "lat": 26.15534167, "lng": 50.61233997, "gov": "capital"}, {"name": "Paradise Gym ladies sitra", "lat": 26.1602625, "lng": 50.6079927, "gov": "capital"}, {"name": "\u0628\u0631\u062f\u0627\u064a\u0633 \u062c\u0645 \u0644\u0644\u0633\u064a\u062f\u0627\u062a", "lat": 26.1659172, "lng": 50.62245945, "gov": "capital"}];
+
+const GOVERNORATES = {
+  muharraq: { name:'Muharraq', color:'#f97316' },
+  capital:  { name:'Capital',  color:'#dc2626' },
+  northern: { name:'Northern', color:'#2563eb' },
+  southern: { name:'Southern', color:'#eab308' }
+};
+
+const counts = {muharraq:0, capital:0, northern:0, southern:0};
+GYM_DATA.forEach(g => counts[g.gov]++);
+
+// MAP
+const map = L.map('map', {center:[26.17,50.565], zoom:11, zoomControl:true});
+const streetTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {attribution:'© OpenStreetMap © CartoDB', subdomains:'abcd', maxZoom:19});
+const satTile = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {attribution:'© Google', maxZoom:20});
+streetTile.addTo(map);
+
+function setMapType(t) {
+  if(t==='street'){map.removeLayer(satTile); streetTile.addTo(map);}
+  else{map.removeLayer(streetTile); satTile.addTo(map);}
+  document.getElementById('btn-street').classList.toggle('active', t==='street');
+  document.getElementById('btn-satellite').classList.toggle('active', t==='satellite');
+}
+
+// MARKERS - large circle style like screenshot
+const pinLayer = L.layerGroup(), radiusLayer = L.layerGroup();
+
+function makeIcon(color) {
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      width:22px; height:22px;
+      background:${color};
+      border:3px solid white;
+      border-radius:50%;
+      box-shadow:0 2px 6px rgba(0,0,0,0.35);
+    "></div>`,
+    iconSize:[22,22],
+    iconAnchor:[11,11]
+  });
+}
+
+const allMarkers = [];
+GYM_DATA.forEach(g => {
+  const gov = GOVERNORATES[g.gov];
+  const m = L.marker([g.lat, g.lng], {icon: makeIcon(gov.color)});
+  m.bindPopup(`<div class="popup-gov" style="color:${gov.color}">${gov.name} Governorate</div><div class="popup-name">${g.name}</div><div class="popup-coords">${g.lat.toFixed(5)}, ${g.lng.toFixed(5)}</div>`);
+  m.govKey = g.gov; m.gymData = g;
+  pinLayer.addLayer(m); allMarkers.push(m);
+  L.circle([g.lat,g.lng],{radius:500,color:gov.color,fillColor:gov.color,fillOpacity:0.07,weight:1.5,opacity:0.5}).addTo(radiusLayer);
+});
+
+const heatLayer = L.heatLayer(GYM_DATA.map(g=>[g.lat,g.lng,0.8]), {radius:28, blur:18, maxZoom:14, gradient:{0.2:'#93c5fd',0.5:'#fbbf24',0.8:'#ef4444',1.0:'#7f1d1d'}});
+pinLayer.addTo(map); heatLayer.addTo(map);
+
+// LAYER TOGGLES
+const state = {pins:true, heat:true, radius:false};
+function toggleLayer(n) {
+  state[n] = !state[n];
+  document.getElementById('tog-'+n).classList.toggle('on', state[n]);
+  if(n==='pins') state[n] ? pinLayer.addTo(map) : map.removeLayer(pinLayer);
+  if(n==='heat') state[n] ? heatLayer.addTo(map) : map.removeLayer(heatLayer);
+  if(n==='radius') state[n] ? radiusLayer.addTo(map) : map.removeLayer(radiusLayer);
+}
+
+// GOV CARDS
+const maxC = Math.max(...Object.values(counts));
+let activeGov = null;
+
+function buildGovCards() {
+  const cont = document.getElementById('gov-cards');
+  for(const [k,g] of Object.entries(GOVERNORATES)){
+    const pct = (counts[k]/maxC*100).toFixed(0);
+    const card = document.createElement('div');
+    card.className = 'gov-card';
+    card.id = 'govcard-'+k;
+    card.innerHTML = `<div class="gov-dot" style="background:${g.color}"></div>
+      <div style="flex:1"><div class="gov-name">${g.name}</div>
+      <div class="gov-bar-wrap"><div class="gov-bar" style="width:${pct}%;background:${g.color}"></div></div></div>
+      <div class="gov-count">${counts[k]}</div>`;
+    card.addEventListener('click', () => {
+      if(activeGov===k){
+        activeGov=null;
+        document.querySelectorAll('.gov-card').forEach(c=>c.classList.remove('active'));
+        allMarkers.forEach(m=>m.setOpacity(1));
+        map.flyTo([26.17,50.565],11,{duration:0.8});
+        hideGymList();
+      } else {
+        activeGov=k;
+        document.querySelectorAll('.gov-card').forEach(c=>c.classList.remove('active'));
+        card.classList.add('active');
+        allMarkers.forEach(m=>m.setOpacity(m.govKey===k?1:0.12));
+        const pts=GYM_DATA.filter(g=>g.gov===k);
+        const lats=pts.map(p=>p.lat), lngs=pts.map(p=>p.lng);
+        map.flyToBounds([[Math.min(...lats)-0.01,Math.min(...lngs)-0.01],[Math.max(...lats)+0.01,Math.max(...lngs)+0.01]],{duration:0.8,padding:[30,30]});
+        showGymList(k);
+      }
+    });
+    cont.appendChild(card);
+  }
+}
+
+function showGymList(govKey) {
+  const gyms = GYM_DATA.filter(g=>g.gov===govKey).sort((a,b)=>a.name.localeCompare(b.name));
+  const list = document.getElementById('gov-gym-list');
+  const label = document.getElementById('gym-list-label');
+  label.textContent = GOVERNORATES[govKey].name + ' Gyms (' + gyms.length + ')';
+  list.innerHTML = gyms.map(g=>`
+    <div class="gym-list-item" onclick="flyToGym(${g.lat},${g.lng})">
+      <div class="gym-list-dot" style="background:${GOVERNORATES[g.gov].color}"></div>${g.name}
+    </div>`).join('');
+  document.getElementById('gym-list-section').style.display = 'block';
+}
+
+function hideGymList() {
+  document.getElementById('gym-list-section').style.display = 'none';
+  document.getElementById('gov-gym-list').innerHTML = '';
+}
+
+// SEARCH (top center of map)
+function onSearch(q) {
+  const resultsBox = document.getElementById('search-results');
+  if(!q.trim()){ resultsBox.classList.remove('visible'); resultsBox.innerHTML=''; return; }
+  const base = activeGov ? GYM_DATA.filter(g=>g.gov===activeGov) : GYM_DATA;
+  const res = base.filter(g=>g.name.toLowerCase().includes(q.toLowerCase())).slice(0,15);
+  if(res.length===0){ resultsBox.classList.remove('visible'); resultsBox.innerHTML=''; return; }
+  resultsBox.innerHTML = res.map(g=>`
+    <div class="map-search-item" onclick="flyToGym(${g.lat},${g.lng}); clearSearch();">
+      <div class="map-search-dot" style="background:${GOVERNORATES[g.gov].color}"></div>
+      <span>${g.name}</span>
+      <span style="margin-left:auto;font-size:11px;color:#aaa">${GOVERNORATES[g.gov].name}</span>
+    </div>`).join('');
+  resultsBox.classList.add('visible');
+}
+
+function clearSearch() {
+  document.getElementById('map-search').value = '';
+  document.getElementById('search-results').classList.remove('visible');
+  document.getElementById('search-results').innerHTML = '';
+}
+
+// Close search results when clicking map
+map.on('click', () => clearSearch());
+
+function flyToGym(lat, lng) {
+  map.flyTo([lat,lng], 16, {duration:1});
+  setTimeout(()=>{
+    const m = allMarkers.find(m=>m.gymData.lat===lat && m.gymData.lng===lng);
+    if(m) m.openPopup();
+  }, 1000);
+}
+
+// STATS
+function buildStats(){
+  const vals=Object.values(counts), keys=Object.keys(counts);
+  document.getElementById('stat-avg').textContent = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+  document.getElementById('stat-top').textContent = GOVERNORATES[keys[vals.indexOf(Math.max(...vals))]].name;
+  document.getElementById('stat-least').textContent = GOVERNORATES[keys[vals.indexOf(Math.min(...vals))]].name;
+}
+
+buildGovCards(); buildStats();
+</script>
+</body>
+</html>
